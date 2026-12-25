@@ -20,6 +20,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.StyleRes;
 import androidx.appcompat.app.ActionBarDrawerToggle;
+import androidx.appcompat.app.AlertDialog;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -51,6 +52,7 @@ import de.danoeh.antennapod.net.common.NetworkUtils;
 import de.danoeh.antennapod.net.sync.serviceinterface.SynchronizationQueue;
 import de.danoeh.antennapod.playback.cast.CastEnabledActivity;
 import de.danoeh.antennapod.playback.service.PlaybackController;
+import de.danoeh.antennapod.storage.database.DatabaseIntegrityChecker;
 import de.danoeh.antennapod.storage.databasemaintenanceservice.DatabaseMaintenanceWorker;
 import de.danoeh.antennapod.storage.importexport.AutomaticDatabaseExportWorker;
 import de.danoeh.antennapod.storage.preferences.PlaybackPreferences;
@@ -115,6 +117,9 @@ public class MainActivity extends CastEnabledActivity implements NavigationToolb
     private int lastTheme = 0;
     private Insets systemBarInsets = Insets.NONE;
     private boolean openPlayerWhenVisible = false;
+    private AlertDialog databaseWarning;
+    private final SharedPreferences.OnSharedPreferenceChangeListener databaseWarningListener =
+            (preferences, key) -> showDatabaseWarningIfNeeded(preferences);
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -585,9 +590,29 @@ public class MainActivity extends CastEnabledActivity implements NavigationToolb
     public void onStart() {
         super.onStart();
         EventBus.getDefault().register(this);
-        new RatingDialogManager(this).showIfNeeded();
+        SharedPreferences preferences = DatabaseIntegrityChecker.getPreferences(this);
+        preferences.registerOnSharedPreferenceChangeListener(databaseWarningListener);
+        showDatabaseWarningIfNeeded(preferences);
+        if (databaseWarning == null) {
+            new RatingDialogManager(this).showIfNeeded();
+        }
         getOnBackPressedDispatcher().addCallback(this, openDefaultPageBackPressedCallback);
         getOnBackPressedDispatcher().addCallback(this, bottomSheetBackPressedCallback);
+    }
+
+    private void showDatabaseWarningIfNeeded(SharedPreferences preferences) {
+        if (databaseWarning != null || !preferences.getBoolean(DatabaseIntegrityChecker.WARNING_PENDING, false)) {
+            return;
+        }
+        databaseWarning = new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.database_corruption_title)
+                .setMessage(R.string.database_corruption_message)
+                .setCancelable(false)
+                .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+                    DatabaseIntegrityChecker.clearWarning(this);
+                    databaseWarning = null;
+                })
+                .show();
     }
 
     @Override
@@ -616,6 +641,12 @@ public class MainActivity extends CastEnabledActivity implements NavigationToolb
     protected void onStop() {
         super.onStop();
         EventBus.getDefault().unregister(this);
+        DatabaseIntegrityChecker.getPreferences(this)
+                .unregisterOnSharedPreferenceChangeListener(databaseWarningListener);
+        if (databaseWarning != null) {
+            databaseWarning.dismiss();
+            databaseWarning = null;
+        }
     }
 
     @Override
