@@ -13,6 +13,7 @@ import org.robolectric.RuntimeEnvironment;
 import java.io.File;
 import java.io.IOException;
 import java.io.RandomAccessFile;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -49,6 +50,52 @@ public class DatabaseIntegrityCheckerTest {
     }
 
     @Test
+    public void acknowledgedWarningStaysSilentUntilNewIncident() {
+        DatabaseIntegrityChecker.report(context, DatabaseIntegrityChecker.Result.CORRUPT);
+        DatabaseIntegrityChecker.acknowledgeWarning(context, false);
+        DatabaseIntegrityChecker.report(context, DatabaseIntegrityChecker.Result.UNKNOWN);
+        DatabaseIntegrityChecker.report(context, DatabaseIntegrityChecker.Result.CORRUPT,
+                System.currentTimeMillis() + TimeUnit.DAYS.toMillis(90));
+        assertEquals(DatabaseIntegrityChecker.WarningState.ACKNOWLEDGED, warningState());
+
+        DatabaseIntegrityChecker.report(context, DatabaseIntegrityChecker.Result.OK);
+        assertEquals(DatabaseIntegrityChecker.WarningState.HEALTHY, warningState());
+        DatabaseIntegrityChecker.report(context, DatabaseIntegrityChecker.Result.CORRUPT);
+        assertTrue(warningPending());
+    }
+
+    @Test
+    public void reminderNeedsAnotherFailedCheckAfterThirtyDays() {
+        DatabaseIntegrityChecker.report(context, DatabaseIntegrityChecker.Result.CORRUPT);
+        long start = System.currentTimeMillis();
+        DatabaseIntegrityChecker.acknowledgeWarning(context, true);
+        DatabaseIntegrityChecker.report(context, DatabaseIntegrityChecker.Result.CORRUPT,
+                start + TimeUnit.DAYS.toMillis(30) - 1);
+        assertFalse(warningPending());
+
+        long due = System.currentTimeMillis() + TimeUnit.DAYS.toMillis(30);
+        DatabaseIntegrityChecker.report(context, DatabaseIntegrityChecker.Result.UNKNOWN, due);
+        assertFalse(warningPending());
+        DatabaseIntegrityChecker.report(context, DatabaseIntegrityChecker.Result.CORRUPT, due);
+        assertTrue(warningPending());
+
+        DatabaseIntegrityChecker.acknowledgeWarning(context, false);
+        DatabaseIntegrityChecker.report(context, DatabaseIntegrityChecker.Result.CORRUPT,
+                due + TimeUnit.DAYS.toMillis(30));
+        assertFalse(warningPending());
+    }
+
+    @Test
+    public void healthyCheckCancelsReminder() {
+        DatabaseIntegrityChecker.report(context, DatabaseIntegrityChecker.Result.CORRUPT);
+        DatabaseIntegrityChecker.acknowledgeWarning(context, true);
+        DatabaseIntegrityChecker.report(context, DatabaseIntegrityChecker.Result.OK);
+        assertEquals(DatabaseIntegrityChecker.WarningState.HEALTHY, warningState());
+        DatabaseIntegrityChecker.report(context, DatabaseIntegrityChecker.Result.CORRUPT);
+        assertTrue(warningPending());
+    }
+
+    @Test
     public void damagedIndexTriggersWarningWithoutDeletingDatabase() throws IOException {
         long offset;
         try (SQLiteDatabase db = context.openOrCreateDatabase(PodDBAdapter.DATABASE_NAME, Context.MODE_PRIVATE, null)) {
@@ -73,7 +120,10 @@ public class DatabaseIntegrityCheckerTest {
     }
 
     private boolean warningPending() {
-        return DatabaseIntegrityChecker.getPreferences(context)
-                .getBoolean(DatabaseIntegrityChecker.WARNING_PENDING, false);
+        return warningState() == DatabaseIntegrityChecker.WarningState.PENDING;
+    }
+
+    private DatabaseIntegrityChecker.WarningState warningState() {
+        return DatabaseIntegrityChecker.getWarningState(DatabaseIntegrityChecker.getPreferences(context));
     }
 }

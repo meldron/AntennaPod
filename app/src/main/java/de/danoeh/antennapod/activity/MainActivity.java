@@ -13,6 +13,7 @@ import android.view.KeyEvent;
 import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.RelativeLayout;
 import androidx.activity.OnBackPressedCallback;
@@ -602,11 +603,21 @@ public class MainActivity extends CastEnabledActivity implements NavigationToolb
     }
 
     private void showDatabaseWarningIfNeeded(SharedPreferences preferences) {
-        if (databaseWarning != null || !preferences.getBoolean(DatabaseIntegrityChecker.WARNING_PENDING, false)) {
+        if (DatabaseIntegrityChecker.getWarningState(preferences) != DatabaseIntegrityChecker.WarningState.PENDING) {
+            if (databaseWarning != null) {
+                databaseWarning.dismiss();
+                databaseWarning = null;
+            }
             return;
         }
+        if (databaseWarning != null) {
+            return;
+        }
+        View view = View.inflate(this, R.layout.checkbox_do_not_show_again, null);
+        CheckBox reminder = view.findViewById(R.id.checkbox_do_not_show_again);
+        reminder.setText(R.string.database_corruption_reminder);
         DialogInterface.OnClickListener onClick = (dialog, which) -> {
-            DatabaseIntegrityChecker.clearWarning(this);
+            DatabaseIntegrityChecker.acknowledgeWarning(this, reminder.isChecked());
             databaseWarning = null;
             if (which == DialogInterface.BUTTON_POSITIVE) {
                 startActivity(new Intent(this, PreferenceActivity.class)
@@ -617,6 +628,7 @@ public class MainActivity extends CastEnabledActivity implements NavigationToolb
                 .setIcon(R.drawable.ic_error)
                 .setTitle(R.string.database_corruption_title)
                 .setMessage(R.string.database_corruption_message)
+                .setView(view)
                 .setCancelable(false)
                 .setNegativeButton(R.string.close_label, onClick)
                 .setPositiveButton(R.string.import_export_pref, onClick)

@@ -9,10 +9,16 @@ import android.database.sqlite.SQLiteException;
 import android.util.Log;
 
 import java.io.File;
+import java.util.concurrent.TimeUnit;
 
 public final class DatabaseIntegrityChecker {
     private static final String TAG = "DatabaseIntegrity";
     public static final String WARNING_PENDING = "warningPending";
+    private static final String REMINDER_AT = "reminderAt";
+
+    public enum WarningState {
+        HEALTHY, PENDING, ACKNOWLEDGED
+    }
 
     public enum Result {
         OK, CORRUPT, UNKNOWN
@@ -25,15 +31,44 @@ public final class DatabaseIntegrityChecker {
         return context.getSharedPreferences(TAG, Context.MODE_PRIVATE);
     }
 
-    public static void clearWarning(Context context) {
-        getPreferences(context).edit().remove(WARNING_PENDING).apply();
+    public static WarningState getWarningState(SharedPreferences preferences) {
+        if (!preferences.contains(WARNING_PENDING)) {
+            return WarningState.HEALTHY;
+        }
+        return preferences.getBoolean(WARNING_PENDING, false) ? WarningState.PENDING : WarningState.ACKNOWLEDGED;
+    }
+
+    public static synchronized void acknowledgeWarning(Context context, boolean remind) {
+        SharedPreferences preferences = getPreferences(context);
+        if (getWarningState(preferences) != WarningState.PENDING) {
+            return;
+        }
+        SharedPreferences.Editor editor = preferences.edit().putBoolean(WARNING_PENDING, false);
+        if (remind) {
+            editor.putLong(REMINDER_AT, System.currentTimeMillis() + TimeUnit.DAYS.toMillis(30));
+        } else {
+            editor.remove(REMINDER_AT);
+        }
+        editor.apply();
+    }
+
+    public static synchronized void clearWarning(Context context) {
+        getPreferences(context).edit().remove(WARNING_PENDING).remove(REMINDER_AT).apply();
     }
 
     static void report(Context context, Result result) {
-        if (result == Result.CORRUPT) {
-            getPreferences(context).edit().putBoolean(WARNING_PENDING, true).apply();
-        } else if (result == Result.OK) {
+        report(context, result, System.currentTimeMillis());
+    }
+
+    static synchronized void report(Context context, Result result, long now) {
+        if (result == Result.OK) {
             clearWarning(context);
+        } else if (result == Result.CORRUPT) {
+            SharedPreferences preferences = getPreferences(context);
+            if (getWarningState(preferences) == WarningState.HEALTHY
+                    || now >= preferences.getLong(REMINDER_AT, Long.MAX_VALUE)) {
+                preferences.edit().putBoolean(WARNING_PENDING, true).remove(REMINDER_AT).apply();
+            }
         }
     }
 
