@@ -1,5 +1,6 @@
 package de.danoeh.antennapod.activity;
 
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
@@ -604,14 +605,21 @@ public class MainActivity extends CastEnabledActivity implements NavigationToolb
         if (databaseWarning != null || !preferences.getBoolean(DatabaseIntegrityChecker.WARNING_PENDING, false)) {
             return;
         }
+        DialogInterface.OnClickListener onClick = (dialog, which) -> {
+            DatabaseIntegrityChecker.clearWarning(this);
+            databaseWarning = null;
+            if (which == DialogInterface.BUTTON_POSITIVE) {
+                startActivity(new Intent(this, PreferenceActivity.class)
+                        .putExtra(PreferenceActivity.OPEN_BACKUP_SETTINGS, true));
+            }
+        };
         databaseWarning = new MaterialAlertDialogBuilder(this)
+                .setIcon(R.drawable.ic_error)
                 .setTitle(R.string.database_corruption_title)
                 .setMessage(R.string.database_corruption_message)
                 .setCancelable(false)
-                .setPositiveButton(android.R.string.ok, (dialog, which) -> {
-                    DatabaseIntegrityChecker.clearWarning(this);
-                    databaseWarning = null;
-                })
+                .setNegativeButton(R.string.close_label, onClick)
+                .setPositiveButton(R.string.import_export_pref, onClick)
                 .show();
     }
 

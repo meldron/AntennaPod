@@ -664,7 +664,7 @@
     <string name="import_export_summary">Move subscriptions and queue to another device</string>
     <string name="database">Database</string>
     <string name="database_corruption_title">Database damage detected</string>
-    <string name="database_corruption_message">Your subscriptions or listening history may be at risk. Keep a separate copy of any earlier backups. If you have a backup from before the damage occurred, you can restore it in Settings → Backup &amp; restore. Restoring a backup replaces your current data.</string>
+    <string name="database_corruption_message">Your subscriptions and listening history may be at risk.\n\nKeep a separate copy of your backups. If you restore one, choose a backup made before the damage occurred.\n\nRestoring a backup replaces your current data.</string>
     <string name="opml">OPML</string>
     <string name="html">HTML</string>
     <string name="html_export_summary">Show your subscriptions to a friend</string>
