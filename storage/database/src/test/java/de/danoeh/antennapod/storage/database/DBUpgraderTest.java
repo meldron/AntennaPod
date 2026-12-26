@@ -74,6 +74,25 @@ public class DBUpgraderTest {
         assertTrue(warningPending());
     }
 
+    @Test
+    public void acknowledgingDamageDoesNotAllowIndexMigration() {
+        DatabaseIntegrityChecker.report(context, DatabaseIntegrityChecker.Result.CORRUPT);
+        DatabaseIntegrityChecker.acknowledgeWarning(context, false);
+        try (SQLiteDatabase db = openDatabase()) {
+            db.execSQL("PRAGMA ignore_check_constraints = ON");
+            db.execSQL("UPDATE FeedItems SET read = -2");
+        }
+        PodDBAdapter.getInstance();
+        PodDBAdapter.tearDownTests();
+
+        try (SQLiteDatabase db = openDatabase()) {
+            assertEquals("feed", columns(db, "FeedItems_feed"));
+            assertEquals("read", columns(db, "FeedItems_read"));
+            assertEquals("feeditem", columns(db, "FeedMedia_feeditem"));
+        }
+        assertFalse(warningPending());
+    }
+
     private SQLiteDatabase openDatabase() {
         return context.openOrCreateDatabase(PodDBAdapter.DATABASE_NAME, Context.MODE_PRIVATE, null);
     }
@@ -84,7 +103,7 @@ public class DBUpgraderTest {
     }
 
     private boolean warningPending() {
-        return DatabaseIntegrityChecker.getPreferences(context)
-                .getBoolean(DatabaseIntegrityChecker.WARNING_PENDING, false);
+        return DatabaseIntegrityChecker.getWarningState(DatabaseIntegrityChecker.getPreferences(context))
+                == DatabaseIntegrityChecker.WarningState.PENDING;
     }
 }

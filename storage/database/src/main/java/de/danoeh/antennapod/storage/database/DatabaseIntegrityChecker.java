@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit;
 
 public final class DatabaseIntegrityChecker {
     private static final String TAG = "DatabaseIntegrity";
-    public static final String WARNING_PENDING = "warningPending";
+    private static final String WARNING_PENDING = "warningPending";
     private static final String REMINDER_AT = "reminderAt";
 
     public enum WarningState {
